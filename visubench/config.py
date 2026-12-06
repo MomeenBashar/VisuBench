@@ -29,7 +29,33 @@ def load_dotenv_file(env_path: Path | None = None) -> None:
 # Automatically load local gitignored .env on package import (shell exports still win)
 load_dotenv_file()
 
-DATA_DIR = PROJECT_ROOT / "data"
+
+def get_secret(key: str, default: str = "") -> str:
+    """Securely read a configuration secret from environment variables or Streamlit secrets.
+
+    Precedence:
+    1. Process environment variables (includes shell exports and local gitignored .env)
+    2. Streamlit Community Cloud / local `.streamlit/secrets.toml` via `st.secrets`
+    Never logs or exposes secret values.
+    """
+    env_val = os.getenv(key, "").strip()
+    if env_val:
+        return env_val
+    try:
+        import streamlit as st
+
+        if key in st.secrets:
+            sec_val = str(st.secrets[key]).strip()
+            if sec_val:
+                return sec_val
+    except Exception:
+        # Non-Streamlit contexts (CLI, FastAPI, pytest) or missing secrets.toml
+        pass
+    return default
+
+
+_custom_data_dir = os.getenv("VISUBENCH_DATA_DIR", "").strip()
+DATA_DIR = Path(_custom_data_dir).expanduser().resolve() if _custom_data_dir else (PROJECT_ROOT / "data")
 DB_PATH = DATA_DIR / "visubench.db"
 IMAGES_DIR = DATA_DIR / "images"
 

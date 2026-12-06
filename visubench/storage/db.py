@@ -24,8 +24,10 @@ class VisuBenchStore:
         self._init_schema()
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self.db_path))
+        conn = sqlite3.connect(str(self.db_path), timeout=15.0)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON;")
+        conn.execute("PRAGMA journal_mode = WAL;")
         return conn
 
     def _init_schema(self) -> None:
@@ -83,11 +85,21 @@ class VisuBenchStore:
         with self._connect() as conn:
             conn.execute(
                 """
-                INSERT OR REPLACE INTO runs (
+                INSERT INTO runs (
                     run_id, name, seed, requested_tasks, generated_attempts,
                     verified_tasks, rejected_tasks, verification_pass_rate,
                     created_at, payload_json
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(run_id) DO UPDATE SET
+                    name = excluded.name,
+                    seed = excluded.seed,
+                    requested_tasks = excluded.requested_tasks,
+                    generated_attempts = excluded.generated_attempts,
+                    verified_tasks = excluded.verified_tasks,
+                    rejected_tasks = excluded.rejected_tasks,
+                    verification_pass_rate = excluded.verification_pass_rate,
+                    created_at = excluded.created_at,
+                    payload_json = excluded.payload_json
                 """,
                 (
                     summary.run_id,

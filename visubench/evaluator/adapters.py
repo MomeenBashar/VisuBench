@@ -23,7 +23,11 @@ import cv2
 import httpx
 import numpy as np
 
-from visubench.config import VERIFIER_MIN_SATURATION, VERIFIER_MIN_VALUE
+from visubench.config import (
+    VERIFIER_MIN_SATURATION,
+    VERIFIER_MIN_VALUE,
+    get_secret,
+)
 from visubench.schemas import (
     ConnectionTestResult,
     EvaluationMode,
@@ -93,8 +97,8 @@ class VLMAdapter(ABC):
 
 
 def is_gemini_api_key_configured() -> bool:
-    """Return True if GEMINI_API_KEY is present and non-empty in the environment."""
-    return bool(os.getenv("GEMINI_API_KEY", "").strip())
+    """Return True if GEMINI_API_KEY is configured in environment or Streamlit secrets."""
+    return bool(get_secret("GEMINI_API_KEY"))
 
 
 def _encode_image_b64(image_path: Path) -> str:
@@ -164,11 +168,11 @@ class GeminiAdapter(VLMAdapter):
         return f"GeminiAdapter(model_id={self.model_id!r}, provider='gemini', mode='real')"
 
     def _build_client(self):
-        api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        api_key = get_secret("GEMINI_API_KEY")
         if not api_key:
             raise ModelAPIError(
-                "GEMINI_API_KEY environment variable is not set. "
-                "Add GEMINI_API_KEY to your local .env file or export it in your shell before running real Gemini evaluations.",
+                "GEMINI_API_KEY is not configured. "
+                "Add GEMINI_API_KEY to your local .env file, shell environment, or Streamlit Secrets before running real Gemini evaluations.",
                 error_type="missing_credentials",
                 status_code=401,
             )
@@ -182,7 +186,7 @@ class GeminiAdapter(VLMAdapter):
             ) from exc
 
         use_vertex = (
-            os.getenv("GOOGLE_GENAI_USE_VERTEXAI", "").strip().lower() in ("true", "1", "yes")
+            get_secret("GOOGLE_GENAI_USE_VERTEXAI").lower() in ("true", "1", "yes")
         )
         return genai.Client(
             vertexai=use_vertex,

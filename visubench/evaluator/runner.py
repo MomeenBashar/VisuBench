@@ -92,14 +92,21 @@ def _run_single_inference(
         )
         raw_text = out.raw_text
         latency_ms = out.latency_ms
-        if should_cache and cache_key is not None and store is not None:
-            store.save_cached_response(cache_key, adapter.model_id, raw_text, latency_ms)
-
     scored = normalize_and_score(
         raw_response=raw_text,
         valid_choices=pair.question.choices,
         ground_truth=ground_truth,
     )
+
+    # Only persist valid, parseable model responses to cache so transient malformed replies aren't replayed
+    if (
+        not from_cache
+        and should_cache
+        and cache_key is not None
+        and store is not None
+        and scored.normalized_answer is not None
+    ):
+        store.save_cached_response(cache_key, adapter.model_id, raw_text, latency_ms)
 
     return ModelPrediction(
         task_id=pair.task_id,

@@ -207,20 +207,30 @@ def test_streamlit_phase2_ui_renders_cleanly_with_gemini_controls(monkeypatch) -
     app_path = Path(__file__).resolve().parent.parent / "app" / "streamlit_app.py"
     at = AppTest.from_file(str(app_path), default_timeout=45)
     at.run()
-    assert not at.exception, f"Streamlit Phase 2 exception: {at.exception}"
+    assert not at.exception, f"Streamlit Overview exception: {at.exception}"
 
-    # Verify Gemini controls and REAL vs MOCK source filter exist
+    # Navigate to Run Evaluation page and verify Gemini + Mock controls
+    nav = [r for r in at.radio if r.label == "Navigation"][0]
+    nav.set_value("Run Evaluation").run()
+    assert not at.exception
+
     btn_labels = [b.label for b in at.button]
     assert "Test Gemini Connection" in btn_labels
     assert "Run Real Gemini Evaluation" in btn_labels
     assert "Run Mock Evaluation" in btn_labels
 
     radio_labels = [r.label for r in at.radio]
-    assert any("Evaluation Source Filter" in lbl for lbl in radio_labels)
     assert any("Evaluation Batch Size" in lbl for lbl in radio_labels)
 
     # Trigger "Test Gemini Connection" button without key -> clean graceful error, no crash
     test_btn = [b for b in at.button if b.label == "Test Gemini Connection"][0]
     test_btn.click().run()
     assert not at.exception
+
+    # Navigate to AI Performance and verify REAL vs SIMULATED source filter exists
+    nav = [r for r in at.radio if r.label == "Navigation"][0]
+    nav.set_value("AI Performance").run()
+    assert not at.exception
+    perf_radios = [r.label for r in at.radio]
+    assert any("Evaluation Source Filter" in lbl for lbl in perf_radios)
 

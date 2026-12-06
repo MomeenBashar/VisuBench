@@ -99,10 +99,27 @@ def run_benchmark_generation(
     max_retries_per_task: int = 3,
 ) -> tuple[BenchmarkRunSummary, list[CounterfactualTaskPair]]:
     """Generate and independently verify a full batch of reproducible counterfactual bar-chart tasks."""
+    if num_tasks < 1 or num_tasks > 200:
+        raise ValueError(f"num_tasks must be between 1 and 200 (got {num_tasks}).")
     store = store or VisuBenchStore()
     run_id = run_id or f"run_{seed}_{uuid.uuid4().hex[:6]}"
     run_name = name or f"Bar-Chart Counterfactual Suite (seed={seed})"
     q_cycle = tuple(question_types) if question_types else DEFAULT_QUESTION_CYCLE
+    created_at = datetime.now(timezone.utc).isoformat()
+
+    # Persist parent run record first to satisfy SQLite foreign-key integrity
+    initial_summary = BenchmarkRunSummary(
+        run_id=run_id,
+        name=run_name,
+        seed=seed,
+        requested_tasks=num_tasks,
+        generated_attempts=0,
+        verified_tasks=0,
+        rejected_tasks=0,
+        verification_pass_rate=0.0,
+        created_at=created_at,
+    )
+    store.save_run(initial_summary)
 
     verified_pairs: list[CounterfactualTaskPair] = []
     all_pairs: list[CounterfactualTaskPair] = []
@@ -142,7 +159,7 @@ def run_benchmark_generation(
         verified_tasks=len(verified_pairs),
         rejected_tasks=rejected_count,
         verification_pass_rate=pass_rate,
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=created_at,
     )
     store.save_run(summary)
     return summary, all_pairs
@@ -155,6 +172,7 @@ def run_benchmark_evaluation(
     store: VisuBenchStore | None = None,
     use_cache: bool = True,
     max_pairs: int | None = None,
+    question_types: list[QuestionType] | None = None,
     progress_callback: Callable[[int, int, str, str], None] | None = None,
 ) -> tuple[BenchmarkRunSummary, list[PairEvalOutcome]]:
     """Evaluate one or more VLMs on verified pairs of a benchmark run.
@@ -163,14 +181,19 @@ def run_benchmark_evaluation(
     (max_pairs=None), automatically reusing SQLite response cache for earlier pairs
     and preserving partial progress if an API rate limit occurs mid-run.
     """
+    if max_pairs is not None and max_pairs < 1:
+        raise ValueError(f"max_pairs must be >= 1 (got {max_pairs}).")
     store = store or VisuBenchStore()
     summary = store.get_run(run_id)
     if summary is None:
         raise ValueError(f"Run '{run_id}' not found.")
 
     verified_pairs = store.get_task_pairs(run_id=run_id, only_verified=True)
+    if question_types:
+        allowed = set(question_types)
+        verified_pairs = [p for p in verified_pairs if p.question.question_type in allowed]
     if not verified_pairs:
-        raise ValueError(f"Run '{run_id}' has no verified task pairs to evaluate.")
+        raise ValueError(f"Run '{run_id}' has no verified task pairs matching the selected filters.")
 
     target_pairs = verified_pairs[:max_pairs] if max_pairs is not None else verified_pairs
 
